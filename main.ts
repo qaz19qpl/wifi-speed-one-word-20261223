@@ -14,28 +14,41 @@ const NOTE = "Even my loading spinner needs a spinner.";
 const entry = `${SPEED_WORD}. ${NOTE}`;
 
 // Self-check against the competition's shape before writing anything:
-// one word up front, a note of at most 8 words and 100 characters, and
-// the whole text inside 1..180 characters of non-blank English.
+// one word up front, a note of at most 8 words, the whole entry at most
+// 100 characters (the stricter competition cap, inside the 1..180 file
+// limit), and non-blank plain English throughout. Checking the exact
+// string we are about to write means a future tweak to the line above
+// fails loudly here instead of silently shipping an ineligible entry.
+const MAX_TOTAL_CHARS = 100;
+const MAX_NOTE_WORDS = 8;
+
 function checkEntry(text: string): void {
   const fail = (why: string): never => {
     throw new Error(`entry check failed: ${why}`);
   };
 
   if (text.trim().length === 0) fail("entry is blank");
+  if (text !== text.trim()) fail("entry has leading or trailing whitespace");
   if (text.length < 1 || text.length > 180) {
     fail(`entry is ${text.length} characters, outside 1..180`);
   }
+  if (text.length > MAX_TOTAL_CHARS) {
+    fail(`entry is ${text.length} characters, over the ${MAX_TOTAL_CHARS}-char cap`);
+  }
   if (!/^[\x20-\x7E]+$/.test(text)) fail("entry is not plain ASCII English");
+  if (/ {2,}/.test(text)) fail("entry contains a double space");
 
   const split = text.indexOf(". ");
   if (split <= 0) fail("no word/note split found");
   const word = text.slice(0, split);
   const note = text.slice(split + 2);
-  if (/\s/.test(word)) fail(`opening "${word}" is more than one word`);
-  if (note.length > 100) fail(`note is ${note.length} characters, over 100`);
+  if (!/^[A-Za-z]+$/.test(word)) {
+    fail(`opening "${word}" is not a single alphabetic word`);
+  }
+  if (note.trim().length === 0) fail("note is empty");
   const noteWords = note.split(/\s+/).filter(Boolean);
-  if (noteWords.length > 8) {
-    fail(`note has ${noteWords.length} words, over the 8-word cap`);
+  if (noteWords.length < 1 || noteWords.length > MAX_NOTE_WORDS) {
+    fail(`note has ${noteWords.length} words, outside 1..${MAX_NOTE_WORDS}`);
   }
 }
 
@@ -53,12 +66,16 @@ try {
   // grader only needs to read it, and a failed chmod must not fail us.
 }
 
-// Read the file back and confirm the bytes on disk are exactly the line
-// we meant to submit — no truncation, no stray newline, no re-encoding.
-const onDisk = readFileSync(outputPath, "utf8");
-if (onDisk !== entry) {
+// Read the file back as raw bytes and confirm they are identical to the
+// UTF-8 encoding of the line we meant to submit — comparing bytes rather
+// than decoded text catches truncation, a stray trailing newline, and
+// any re-encoding in one check.
+const expectedBytes = Buffer.from(entry, "utf8");
+const onDiskBytes = readFileSync(outputPath);
+if (!onDiskBytes.equals(expectedBytes)) {
   throw new Error(
-    `read-back mismatch: wrote ${entry.length} chars, read ${onDisk.length}`,
+    `read-back mismatch: wrote ${expectedBytes.length} bytes, ` +
+      `read ${onDiskBytes.length} bytes`,
   );
 }
 

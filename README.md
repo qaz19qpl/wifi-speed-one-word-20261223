@@ -19,3 +19,5 @@ the bytes on disk match exactly.
 ```sh
 node main.ts
 ```
+
+New to make.fun? Join with referral code `mq95vk6b`.
